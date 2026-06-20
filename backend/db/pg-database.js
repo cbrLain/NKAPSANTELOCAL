@@ -20,14 +20,18 @@ class PgStatement {
     return result.rows;
   }
   async run(...params) {
-    const result = await this._pool.query(this._sql, params);
-    return { lastInsertRowid: result.rows[0]?.id ?? result.rows[0]?.lastval ?? null, changes: result.rowCount };
+    let sql = this._sql;
+    if (/^\s*INSERT\s/i.test(sql) && !/RETURNING\s/i.test(sql)) {
+      sql += ' RETURNING id';
+    }
+    const result = await this._pool.query(sql, params);
+    return { lastInsertRowid: result.rows[0]?.id ?? null, changes: result.rowCount };
   }
 }
 
-function makePrepare(sql) {
+function makePrepare(clientOrPool, sql) {
   const adapted = wrapSql(sql);
-  return new PgStatement(pool, adapted);
+  return new PgStatement(clientOrPool, adapted);
 }
 
 function wrapSql(sql) {
@@ -64,14 +68,18 @@ async function initPg() {
   }
 
   _api = {
-    prepare: (sql) => makePrepare(sql),
+    prepare: (sql) => makePrepare(pool, sql),
     exec: async (sql) => { await pool.query(wrapSql(sql)); },
     transaction: (fn) => {
       return async (...args) => {
         const client = await pool.connect();
         try {
           await client.query('BEGIN');
-          const result = await fn(...args);
+          const txDb = {
+            prepare: (sql) => makePrepare(client, sql),
+            exec: async (sql) => { await client.query(wrapSql(sql)); },
+          };
+          const result = await fn(txDb, ...args);
           await client.query('COMMIT');
           return result;
         } catch (e) {

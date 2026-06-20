@@ -18,20 +18,38 @@ async function initSqlite() {
   const schema = fs.readFileSync(path.join(__dirname, 'schema.sqlite.sql'), 'utf8');
   db.exec(schema);
 
+  function makeSqliteStmt(sql) {
+    const stmt = db.prepare(sql);
+    return {
+      get: (...params) => stmt.get(...params) || undefined,
+      all: (...params) => stmt.all(...params),
+      run: (...params) => {
+        const info = stmt.run(...params);
+        return { lastInsertRowid: info.lastInsertRowid, changes: info.changes };
+      },
+    };
+  }
+
   _api = {
-    prepare: (sql) => {
-      const stmt = db.prepare(sql);
-      return {
-        get: (...params) => stmt.get(...params) || undefined,
-        all: (...params) => stmt.all(...params),
-        run: (...params) => {
-          const info = stmt.run(...params);
-          return { lastInsertRowid: info.lastInsertRowid, changes: info.changes };
-        },
+    prepare: (sql) => makeSqliteStmt(sql),
+    exec: (sql) => db.exec(sql),
+    transaction: (fn) => {
+      return async (...args) => {
+        db.exec('BEGIN');
+        try {
+          const txDb = {
+            prepare: (sql) => makeSqliteStmt(sql),
+            exec: (sql) => db.exec(sql),
+          };
+          const result = await fn(txDb, ...args);
+          db.exec('COMMIT');
+          return result;
+        } catch (e) {
+          db.exec('ROLLBACK');
+          throw e;
+        }
       };
     },
-    exec: (sql) => db.exec(sql),
-    transaction: (fn) => db.transaction(fn),
     save: () => {},
     close: () => { db.close(); },
   };

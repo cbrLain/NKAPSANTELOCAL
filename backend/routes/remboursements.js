@@ -58,13 +58,13 @@ router.post('/', authenticate, requireRole('assureur'), async (req, res) => {
   if (mode_paiement === 'virement' && !reference_bancaire)
     return res.status(400).json({ error: 'Référence bancaire requise pour un virement.' });
 
-  const effectuer = db.transaction(async () => {
-    const rInfo = await db.prepare(`
+  const effectuer = db.transaction(async (txDb) => {
+    const rInfo = await txDb.prepare(`
       INSERT INTO remboursements (feuille_id,assure_id,assureur_id,montant,mode_paiement,reference_bancaire,statut)
       VALUES (?,?,?,?,?,?,'effectue')
     `).run(feuille_id, feuille.assure_id, req.user.id, feuille.montant_remboursement, mode_paiement, reference_bancaire || null);
 
-    await db.prepare("UPDATE feuilles_maladie SET statut='Remboursée', updated_at=CURRENT_TIMESTAMP WHERE id=?")
+    await txDb.prepare("UPDATE feuilles_maladie SET statut='Remboursée', updated_at=CURRENT_TIMESTAMP WHERE id=?")
       .run(feuille_id);
 
     return rInfo.lastInsertRowid;

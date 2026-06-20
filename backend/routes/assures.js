@@ -121,14 +121,14 @@ router.delete('/:id', authenticate, requireRole('assureur'), async (req, res) =>
   const assure = await db.prepare('SELECT personne_id FROM assures WHERE id=?').get(req.params.id);
   if (!assure) return res.status(404).json({ error: 'Assuré introuvable.' });
 
-  const del = db.transaction(async () => {
-    await db.prepare(`DELETE FROM remboursements WHERE feuille_id IN (SELECT id FROM feuilles_maladie WHERE assure_id=?)`).run(req.params.id);
-    await db.prepare(`DELETE FROM prescription_medicaments WHERE prescription_id IN (SELECT id FROM prescriptions WHERE assure_id=?)`).run(req.params.id);
-    await db.prepare(`DELETE FROM prescription_consultation WHERE prescription_id IN (SELECT id FROM prescriptions WHERE assure_id=?)`).run(req.params.id);
-    await db.prepare(`DELETE FROM prescriptions WHERE assure_id=?`).run(req.params.id);
-    await db.prepare(`DELETE FROM feuilles_maladie WHERE assure_id=?`).run(req.params.id);
-    await db.prepare(`DELETE FROM assures WHERE id=?`).run(req.params.id);
-    await db.prepare(`DELETE FROM personnes WHERE id=?`).run(assure.personne_id);
+  const del = db.transaction(async (txDb) => {
+    await txDb.prepare(`DELETE FROM remboursements WHERE feuille_id IN (SELECT id FROM feuilles_maladie WHERE assure_id=?)`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM prescription_medicaments WHERE prescription_id IN (SELECT id FROM prescriptions WHERE assure_id=?)`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM prescription_consultation WHERE prescription_id IN (SELECT id FROM prescriptions WHERE assure_id=?)`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM prescriptions WHERE assure_id=?`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM feuilles_maladie WHERE assure_id=?`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM assures WHERE id=?`).run(req.params.id);
+    await txDb.prepare(`DELETE FROM personnes WHERE id=?`).run(assure.personne_id);
   });
   await del();
 

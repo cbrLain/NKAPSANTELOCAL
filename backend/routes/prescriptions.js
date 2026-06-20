@@ -84,14 +84,14 @@ router.post('/medicaments', authenticate, requireRole('medecin'), async (req, re
   const med = await db.prepare('SELECT id FROM medecins WHERE utilisateur_id=?').get(req.user.id);
   if (!med) return res.status(403).json({ error: 'Compte non lié à un médecin.' });
 
-  const creer = db.transaction(async () => {
-    const pInfo = await db.prepare(`
+  const creer = db.transaction(async (txDb) => {
+    const pInfo = await txDb.prepare(`
       INSERT INTO prescriptions (type,medecin_id,assure_id,feuille_id,date_prescription,notes)
       VALUES ('medicaments',?,?,?,?,?)
     `).run(med.id, assure_id, feuille_id || null, date_prescription || null, notes || null);
 
     const pid = pInfo.lastInsertRowid;
-    const insLigne = db.prepare(`
+    const insLigne = txDb.prepare(`
       INSERT INTO prescription_medicaments (prescription_id,nom_medicament,dosage,duree,instructions)
       VALUES (?,?,?,?,?)
     `);
@@ -125,13 +125,13 @@ router.post('/consultation-specialiste', authenticate, requireRole('medecin'), a
   const med = await db.prepare('SELECT id FROM medecins WHERE utilisateur_id=?').get(req.user.id);
   if (!med) return res.status(403).json({ error: 'Compte non lié à un médecin.' });
 
-  const creer = db.transaction(async () => {
-    const pInfo = await db.prepare(`
+  const creer = db.transaction(async (txDb) => {
+    const pInfo = await txDb.prepare(`
       INSERT INTO prescriptions (type,medecin_id,assure_id,feuille_id,date_prescription,notes)
       VALUES ('consultation_specialiste',?,?,?,?,?)
     `).run(med.id, assure_id, feuille_id || null, date_prescription || null, notes || null);
 
-    await db.prepare(`
+    await txDb.prepare(`
       INSERT INTO prescription_consultation (prescription_id,specialiste_id,specialite_requise,urgence,motif)
       VALUES (?,?,?,?,?)
     `).run(pInfo.lastInsertRowid, specialiste_id || null, specialite_requise,
